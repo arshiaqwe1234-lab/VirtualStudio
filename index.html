@@ -1,0 +1,721 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#050308">
+<meta name="color-scheme" content="dark">
+<meta name="description" content="Magnet Factory: The Dark Red — a first-person industrial horror game built in Unreal Engine 4 by Akbar Game Studio.">
+<title>Akbar Game Studio | Magnet Factory: The Dark Red</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Oswald:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&family=Vazirmatn:wght@400;500;600;700;900&display=swap" rel="stylesheet">
+<style>
+/* ==========================================
+   Design tokens
+   ========================================== */
+:root {
+    --bg-void: #050308;
+    --bg-glow: #1a0308;
+    --panel: rgba(16, 12, 15, 0.62);
+    --panel-solid: #0c090d;
+    --line: rgba(255, 255, 255, 0.09);
+    --blood: #ff1338;
+    --blood-dim: rgba(255, 19, 56, 0.35);
+    --rust: #ff5a1f;
+    --hazard: #ffcc00;
+    --steel: #9a97a3;
+    --steel-dim: #5f5c68;
+    --white: #f6f4f8;
+
+    --font-display: 'Anton', 'Vazirmatn', sans-serif;
+    --font-ui: 'Oswald', 'Vazirmatn', sans-serif;
+    --font-body: 'Vazirmatn', 'Oswald', sans-serif;
+    --font-mono: 'JetBrains Mono', 'Vazirmatn', monospace;
+
+    --mx: 50%;
+    --my: 30%;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { scroll-behavior: smooth; }
+
+body {
+    background: radial-gradient(circle at 50% 15%, var(--bg-glow) 0%, #0a060d 45%, var(--bg-void) 100%);
+    background-attachment: fixed;
+    color: var(--white);
+    font-family: var(--font-body);
+    min-height: 100vh;
+    overflow-x: hidden;
+    position: relative;
+    line-height: 1.65;
+}
+
+::selection { background: var(--blood); color: #fff; }
+
+/* thin, on-brand scrollbar */
+::-webkit-scrollbar { width: 10px; }
+::-webkit-scrollbar-track { background: var(--bg-void); }
+::-webkit-scrollbar-thumb { background: #2a1216; border-radius: 6px; }
+::-webkit-scrollbar-thumb:hover { background: var(--blood); }
+
+a, button { font-family: inherit; }
+:focus-visible { outline: 2px solid var(--hazard); outline-offset: 3px; }
+
+/* ==========================================
+   Ambient background layers (cheap: no blur except one orb)
+   ========================================== */
+.grid-layer {
+    position: fixed; inset: 0;
+    background-image:
+        linear-gradient(rgba(255, 19, 56, 0.05) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 19, 56, 0.05) 1px, transparent 1px);
+    background-size: 42px 42px;
+    z-index: 1; pointer-events: none; opacity: 0.55;
+}
+
+.noise-layer {
+    position: fixed; inset: -20%;
+    z-index: 2; pointer-events: none; opacity: 0.05;
+    mix-blend-mode: overlay;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+.scanline-layer {
+    position: fixed; inset: 0;
+    z-index: 3; pointer-events: none;
+    background: repeating-linear-gradient(0deg, rgba(255,255,255,0.025) 0px, rgba(255,255,255,0.025) 1px, transparent 1px, transparent 3px);
+    opacity: 0.5;
+}
+
+.spotlight-layer {
+    position: fixed; inset: 0;
+    z-index: 4; pointer-events: none;
+    background: radial-gradient(circle 380px at var(--mx) var(--my), rgba(255, 19, 56, 0.08), transparent 70%);
+}
+
+.orb {
+    position: fixed; top: 8%; left: 12%;
+    width: 480px; height: 480px; border-radius: 50%;
+    background: radial-gradient(circle, rgba(255,19,56,0.28) 0%, transparent 70%);
+    filter: blur(80px);
+    z-index: 0; pointer-events: none; opacity: 0.5;
+    will-change: transform;
+    animation: floatOrb 16s ease-in-out infinite alternate;
+}
+
+@keyframes floatOrb {
+    0%   { transform: translate(0, 0); }
+    100% { transform: translate(70px, 90px); }
+}
+
+/* reusable hazard-stripe divider — used at zone boundaries only */
+.hazard-strip {
+    height: 6px; width: 100%;
+    background: repeating-linear-gradient(45deg, var(--hazard) 0 14px, #0c0a0a 14px 28px);
+    opacity: 0.85;
+}
+
+/* ==========================================
+   Navbar
+   ========================================== */
+.navbar {
+    position: fixed; top: 0; left: 0; width: 100%;
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 16px 40px;
+    background: rgba(5, 3, 6, 0.85);
+    backdrop-filter: blur(14px);
+    z-index: 1000;
+    box-shadow: 0 4px 25px rgba(0,0,0,0.9);
+}
+
+.navbar .logo {
+    font-family: var(--font-ui);
+    font-size: 1.05rem; font-weight: 700; letter-spacing: 3px;
+    color: var(--white);
+}
+.navbar .logo b { color: var(--blood); }
+
+.nav-right { display: flex; align-items: center; gap: 26px; }
+.nav-links { display: flex; list-style: none; gap: 26px; }
+
+.nav-links a {
+    color: var(--steel);
+    text-decoration: none;
+    font-family: var(--font-ui);
+    font-size: 0.85rem; font-weight: 500; letter-spacing: 1px;
+    text-transform: uppercase;
+    transition: color 0.25s ease;
+    position: relative;
+}
+.nav-links a::after {
+    content: ''; position: absolute; left: 0; bottom: -4px;
+    width: 0; height: 1px; background: var(--blood);
+    transition: width 0.25s ease;
+}
+.nav-links a:hover { color: #fff; }
+.nav-links a:hover::after { width: 100%; }
+
+.lang-btn {
+    background: transparent;
+    border: 1px solid var(--blood-dim);
+    color: #fff;
+    padding: 6px 16px;
+    font-family: var(--font-mono);
+    font-size: 0.78rem; font-weight: 700;
+    letter-spacing: 1px;
+    cursor: pointer;
+    transition: all 0.25s ease;
+}
+.lang-btn:hover { background: var(--blood); border-color: var(--blood); }
+
+/* ==========================================
+   Hero
+   ========================================== */
+.hero {
+    width: 100%; max-width: 1000px; margin: 0 auto;
+    padding: 150px 20px 70px;
+    position: relative; z-index: 10; text-align: center;
+}
+
+.hero-eyebrow {
+    font-family: var(--font-mono);
+    font-size: 0.8rem; letter-spacing: 2px;
+    color: var(--hazard);
+    display: inline-flex; align-items: center; gap: 8px;
+    margin-bottom: 22px;
+}
+.hero-eyebrow::before {
+    content: ''; width: 7px; height: 7px; border-radius: 50%;
+    background: var(--blood);
+    animation: blinkDot 1.6s ease-in-out infinite;
+}
+
+.hero-title {
+    font-family: var(--font-display);
+    font-size: clamp(2.6rem, 8vw, 5.2rem);
+    letter-spacing: 3px;
+    color: var(--white);
+    text-shadow: 0 0 30px rgba(255, 19, 56, 0.75);
+    animation: titleFlicker 7s infinite;
+}
+
+.hero-subtitle {
+    display: inline-block;
+    font-family: var(--font-ui);
+    font-size: clamp(1rem, 3vw, 1.5rem);
+    font-weight: 600; letter-spacing: 4px;
+    color: var(--bg-void);
+    background: var(--rust);
+    padding: 5px 18px;
+    margin: 16px 0 46px;
+    clip-path: polygon(3% 0, 100% 0, 97% 100%, 0 100%);
+}
+
+.countdown-label {
+    font-family: var(--font-mono);
+    font-size: 0.75rem; letter-spacing: 2px; text-transform: uppercase;
+    color: var(--steel);
+    margin-bottom: 14px;
+}
+
+.countdown-container {
+    display: flex; justify-content: center; gap: 16px;
+    margin-bottom: 46px; flex-wrap: wrap;
+    direction: ltr !important;
+}
+
+.time-unit {
+    background: linear-gradient(160deg, rgba(22,16,20,0.9), rgba(8,6,10,0.95));
+    border: 1px solid var(--blood-dim);
+    box-shadow: 0 0 22px rgba(255,19,56,0.22), inset 0 0 14px rgba(255,19,56,0.12);
+    border-radius: 4px;
+    padding: 18px 8px;
+    min-width: 92px;
+    backdrop-filter: blur(8px);
+    transition: transform 0.3s ease, border-color 0.3s ease;
+}
+.time-unit:hover { transform: translateY(-6px); border-color: var(--hazard); }
+
+.time-unit .num {
+    display: block;
+    font-family: var(--font-mono);
+    font-size: clamp(1.9rem, 5vw, 2.9rem);
+    font-weight: 700; color: #fff; line-height: 1;
+}
+.time-unit .lbl {
+    font-family: var(--font-mono);
+    font-size: 0.7rem; color: var(--steel);
+    text-transform: uppercase; letter-spacing: 1.5px;
+    margin-top: 8px;
+}
+
+.cta-row {
+    display: flex; justify-content: center; align-items: center;
+    gap: 18px; flex-wrap: wrap; margin-bottom: 26px;
+}
+
+.btn {
+    display: inline-flex; align-items: center; gap: 9px;
+    padding: 15px 34px;
+    font-family: var(--font-ui);
+    font-size: 0.95rem; font-weight: 600; letter-spacing: 1px;
+    text-transform: uppercase;
+    border-radius: 3px;
+    text-decoration: none; cursor: pointer;
+    transition: transform 0.25s ease, box-shadow 0.25s ease;
+}
+
+.btn-primary {
+    background: var(--blood); color: #fff; border: none;
+    box-shadow: 0 0 24px rgba(255,19,56,0.5);
+}
+.btn-primary:hover { transform: translateY(-2px); box-shadow: 0 0 36px var(--blood), 0 0 55px var(--rust); }
+
+.btn-secondary {
+    background: transparent; color: #66c0f4;
+    border: 1px solid #66c0f4;
+}
+.btn-secondary:hover { background: #66c0f4; color: #05131c; transform: translateY(-2px); }
+
+.status-line {
+    display: inline-flex; align-items: center; gap: 9px;
+    font-family: var(--font-mono);
+    font-size: 0.78rem; letter-spacing: 1.5px;
+    color: var(--steel);
+}
+.status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--hazard); animation: blinkDot 1.6s ease-in-out infinite; }
+
+/* ==========================================
+   Shared section chrome
+   ========================================== */
+.section { padding: 80px 20px; max-width: 1080px; margin: 0 auto; position: relative; z-index: 10; }
+
+.section-head { text-align: center; margin-bottom: 46px; }
+.section-eyebrow {
+    display: block; font-family: var(--font-mono); font-size: 0.75rem;
+    letter-spacing: 2px; color: var(--rust); margin-bottom: 10px;
+}
+.section-title {
+    font-family: var(--font-ui); font-weight: 700;
+    font-size: clamp(1.6rem, 4vw, 2.15rem);
+    letter-spacing: 1px; color: #fff;
+}
+
+.reveal { opacity: 0; transform: translateY(18px); transition: opacity 0.6s ease, transform 0.6s ease; }
+.reveal.is-visible { opacity: 1; transform: translateY(0); }
+
+/* ==========================================
+   Feature cards (About)
+   ========================================== */
+.feature-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 22px; }
+
+.feature-card {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-left: 2px solid var(--blood);
+    padding: 28px;
+    transition: border-color 0.3s ease, transform 0.3s ease;
+}
+.feature-card:hover { border-left-color: var(--hazard); transform: translateY(-5px); }
+
+.feature-tag {
+    display: inline-block; font-family: var(--font-mono);
+    font-size: 0.7rem; letter-spacing: 1px;
+    color: var(--hazard); border: 1px solid rgba(255,204,0,0.35);
+    padding: 3px 8px; margin-bottom: 16px;
+}
+
+.feature-card h3 { font-family: var(--font-ui); font-size: 1.25rem; color: #fff; margin-bottom: 10px; letter-spacing: 0.5px; }
+.feature-card p { color: var(--steel); font-size: 0.92rem; }
+
+/* ==========================================
+   System requirements — spec sheet
+   ========================================== */
+.spec-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 24px; }
+
+.spec-panel {
+    background: var(--panel-solid);
+    border: 1px solid var(--line);
+    padding: 28px; position: relative;
+}
+.spec-panel.recommended { border-color: var(--blood-dim); box-shadow: 0 0 30px rgba(255,19,56,0.15); }
+
+.spec-badge {
+    position: absolute; top: 0; right: 0;
+    background: var(--blood); color: #fff;
+    font-family: var(--font-mono); font-size: 0.68rem; font-weight: 700;
+    letter-spacing: 1px; padding: 4px 12px;
+}
+html[dir="rtl"] .spec-badge { right: auto; left: 0; }
+
+.spec-panel h3 { font-family: var(--font-ui); font-size: 1.15rem; color: #fff; margin-bottom: 22px; letter-spacing: 1px; }
+
+.spec-rows { list-style: none; direction: ltr; text-align: left; }
+.spec-row {
+    display: flex; justify-content: space-between; gap: 10px;
+    padding: 11px 0; border-bottom: 1px solid var(--line);
+    font-family: var(--font-mono); font-size: 0.86rem;
+}
+.spec-key { color: var(--rust); }
+.spec-val { color: #fff; text-align: right; }
+
+/* ==========================================
+   Media — surveillance feed cards
+   ========================================== */
+.feed-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 20px; }
+
+.feed-card {
+    background: var(--panel-solid);
+    border: 1px solid var(--line);
+    height: 190px; position: relative;
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer; overflow: hidden;
+    transition: border-color 0.3s ease;
+}
+.feed-card:hover { border-color: var(--blood); }
+
+.feed-card::before, .feed-card::after {
+    content: ''; position: absolute; width: 16px; height: 16px;
+    border: 2px solid var(--steel-dim); opacity: 0.7;
+}
+.feed-card::before { top: 10px; left: 10px; border-right: none; border-bottom: none; }
+.feed-card::after { bottom: 10px; right: 10px; border-left: none; border-top: none; }
+
+.feed-rec {
+    position: absolute; top: 10px; right: 14px;
+    display: flex; align-items: center; gap: 6px;
+    font-family: var(--font-mono); font-size: 0.68rem; letter-spacing: 1px; color: var(--blood);
+}
+.feed-rec::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--blood); animation: blinkDot 1.2s ease-in-out infinite; }
+
+.feed-tag {
+    position: absolute; bottom: 10px; left: 14px;
+    font-family: var(--font-mono); font-size: 0.68rem; color: var(--steel-dim); letter-spacing: 1px;
+}
+
+.feed-placeholder { color: var(--steel); font-family: var(--font-ui); font-size: 0.95rem; text-align: center; padding: 0 20px; }
+
+/* ==========================================
+   Footer
+   ========================================== */
+.footer {
+    text-align: center; padding: 40px 20px;
+    background: rgba(3,3,6,0.95);
+    position: relative; z-index: 10;
+}
+.footer p { font-family: var(--font-mono); font-size: 0.78rem; color: var(--steel-dim); }
+.footer strong { color: var(--blood); }
+.footer p + p { margin-top: 8px; }
+
+/* ==========================================
+   Motion
+   ========================================== */
+@keyframes blinkDot { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
+
+@keyframes titleFlicker {
+    0%, 92%, 100% { opacity: 1; text-shadow: 0 0 30px rgba(255,19,56,0.75); }
+    93% { opacity: 0.75; text-shadow: 2px 0 rgba(255,19,56,0.6), -2px 0 rgba(80,200,255,0.3); }
+    94% { opacity: 1; text-shadow: 0 0 30px rgba(255,19,56,0.75); }
+    95% { opacity: 0.6; }
+    96% { opacity: 1; text-shadow: -2px 0 rgba(255,19,56,0.6), 2px 0 rgba(80,200,255,0.3); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .orb, .hero-title, .status-dot, .feed-rec::before, .hero-eyebrow::before { animation: none !important; }
+    .reveal { transition: opacity 0.4s ease !important; transform: none !important; }
+    .spotlight-layer { display: none; }
+}
+
+@media (max-width: 768px) {
+    .navbar { padding: 14px 20px; }
+    .nav-links { display: none; }
+    .hero { padding: 130px 16px 50px; }
+    .time-unit { min-width: 76px; padding: 14px 6px; }
+}
+</style>
+</head>
+<body>
+
+<div class="orb"></div>
+<div class="grid-layer"></div>
+<div class="noise-layer"></div>
+<div class="scanline-layer"></div>
+<div class="spotlight-layer"></div>
+
+<!-- منوی بالایی -->
+<nav class="navbar">
+    <div class="logo">AKBAR <b>GAME</b> STUDIO</div>
+    <div class="nav-right">
+        <ul class="nav-links">
+            <li><a href="#about" data-en="About" data-fa="درباره بازی">About</a></li>
+            <li><a href="#requirements" data-en="System Specs" data-fa="سیستم مورد نیاز">System Specs</a></li>
+            <li><a href="#media" data-en="Media" data-fa="رسانه">Media</a></li>
+            <li><a href="https://donofa.ir/AkbarJoonJoojeh" target="_blank" rel="noopener" data-en="Sponsor" data-fa="حامی مالی">Sponsor</a></li>
+        </ul>
+        <button id="langToggle" class="lang-btn" type="button">فارسی</button>
+    </div>
+</nav>
+
+<div class="hazard-strip"></div>
+
+<!-- بخش هیرو -->
+<header class="hero">
+    <div class="hero-eyebrow" data-en="ARCHIVE FOOTAGE // FACILITY 07-RED" data-fa="فوتیج آرشیوی // تاسیسات ۰۷-قرمز">ARCHIVE FOOTAGE // FACILITY 07-RED</div>
+    <h1 class="hero-title">MAGNET FACTORY</h1>
+    <div class="hero-subtitle">THE DARK RED</div>
+
+    <div class="countdown-label" id="countdownLabel" data-en="NEXT TRANSMISSION IN" data-fa="ارسال بعدی تا">NEXT TRANSMISSION IN</div>
+    <div class="countdown-container">
+        <div class="time-unit"><span class="num" id="days">00</span><div class="lbl" data-en="Days" data-fa="روز">Days</div></div>
+        <div class="time-unit"><span class="num" id="hours">00</span><div class="lbl" data-en="Hours" data-fa="ساعت">Hours</div></div>
+        <div class="time-unit"><span class="num" id="minutes">00</span><div class="lbl" data-en="Mins" data-fa="دقیقه">Mins</div></div>
+        <div class="time-unit"><span class="num" id="seconds">00</span><div class="lbl" data-en="Secs" data-fa="ثانیه">Secs</div></div>
+    </div>
+
+    <div class="cta-row">
+        <a href="https://donofa.ir/AkbarJoonJoojeh" target="_blank" rel="noopener" class="btn btn-primary" data-en="☕ Buy a Coffee" data-fa="☕ خرید قهوه (حمایت)">☕ Buy a Coffee</a>
+        <a href="#" class="btn btn-secondary" data-en="🎮 Wishlist on Steam" data-fa="🎮 افزودن به استیم">🎮 Wishlist on Steam</a>
+    </div>
+
+    <div class="status-line"><span class="status-dot"></span><span id="statusText" data-en="SYSTEM STATUS: LOCKED" data-fa="وضعیت سیستم: قفل شده">SYSTEM STATUS: LOCKED</span></div>
+</header>
+
+<div class="hazard-strip"></div>
+
+<!-- درباره بازی -->
+<section id="about" class="section">
+    <div class="section-head reveal">
+        <span class="section-eyebrow" data-en="SUBJECT PROFILE" data-fa="پروفایل موضوع">SUBJECT PROFILE</span>
+        <h2 class="section-title" data-en="About The Game" data-fa="درباره کارخانه مغناطیس">About The Game</h2>
+    </div>
+    <div class="feature-grid">
+        <div class="feature-card reveal">
+            <span class="feature-tag" data-en="[MECHANIC]" data-fa="[مکانیک]">[MECHANIC]</span>
+            <h3 data-en="Magnetic Mechanics" data-fa="مکانیک‌های مغناطیسی">Magnetic Mechanics</h3>
+            <p data-en="Utilize magnetic tools to manipulate physics, solve complex industrial puzzles, and overcome heavy environmental hazards." data-fa="با استفاده از سلاح‌ها و قطعات مغناطیسی، میدان‌های فیزیکی ایجاد کنید، اجسام سنگین را جابه‌جا کرده و معماهای صنعتی پیچیده را حل کنید.">Utilize magnetic tools to manipulate physics, solve complex industrial puzzles, and overcome heavy environmental hazards.</p>
+        </div>
+        <div class="feature-card reveal">
+            <span class="feature-tag" data-en="[ENTITY]" data-fa="[موجود]">[ENTITY]</span>
+            <h3 data-en="MAGNO AI Entity" data-fa="هوش مصنوعی MAGNO">MAGNO AI Entity</h3>
+            <p data-en="Your ultimate enemy, Magno, stalks the shadows of the facility. Every step and choice determines your survival." data-fa="دشمن نهایی شما، مگنو، تاریکی کارخانه را کنترل می‌کند. او حرکات شما را زیر نظر دارد و کوچک‌ترین اشتباه فرار را غیرممکن می‌سازد.">Your ultimate enemy, Magno, stalks the shadows of the facility. Every step and choice determines your survival.</p>
+        </div>
+        <div class="feature-card reveal">
+            <span class="feature-tag" data-en="[ENVIRONMENT]" data-fa="[محیط]">[ENVIRONMENT]</span>
+            <h3 data-en="Dark Industrial Atmosphere" data-fa="اتمسفر تاریک و صنعتی">Dark Industrial Atmosphere</h3>
+            <p data-en="Explore the depths of an abandoned factory built with realistic Unreal Engine 4 graphics and terrifying audio design." data-fa="در اعماق یک کارخانه متروکه صنعتی کاوش کنید. گرافیک واقعی Unreal Engine 4 و صداگذاری ترسناک شما را غرق در وحشت خواهد کرد.">Explore the depths of an abandoned factory built with realistic Unreal Engine 4 graphics and terrifying audio design.</p>
+        </div>
+    </div>
+</section>
+
+<!-- سیستم مورد نیاز -->
+<section id="requirements" class="section">
+    <div class="section-head reveal">
+        <span class="section-eyebrow" data-en="SPEC SHEET" data-fa="برگه مشخصات">SPEC SHEET</span>
+        <h2 class="section-title" data-en="System Requirements" data-fa="سیستم مورد نیاز">System Requirements</h2>
+    </div>
+    <div class="spec-grid">
+        <div class="spec-panel reveal">
+            <h3 data-en="Minimum System" data-fa="حداقل سیستم (Minimum)">Minimum System</h3>
+            <ul class="spec-rows">
+                <li class="spec-row"><span class="spec-key">OS</span><span class="spec-val">Windows 10 (64-bit)</span></li>
+                <li class="spec-row"><span class="spec-key">CPU</span><span class="spec-val">Core i5-8400 / Ryzen 5 2600</span></li>
+                <li class="spec-row"><span class="spec-key">RAM</span><span class="spec-val">8 GB</span></li>
+                <li class="spec-row"><span class="spec-key">GPU</span><span class="spec-val">GTX 1060 6GB / RX 580</span></li>
+                <li class="spec-row"><span class="spec-key">DirectX</span><span class="spec-val">11 / 12</span></li>
+                <li class="spec-row"><span class="spec-key">Storage</span><span class="spec-val">25 GB</span></li>
+            </ul>
+        </div>
+        <div class="spec-panel recommended reveal">
+            <div class="spec-badge" data-en="Recommended" data-fa="پیشنهادی">Recommended</div>
+            <h3 data-en="Recommended System" data-fa="سیستم پیشنهادی (Recommended)">Recommended System</h3>
+            <ul class="spec-rows">
+                <li class="spec-row"><span class="spec-key">OS</span><span class="spec-val">Windows 10/11 (64-bit)</span></li>
+                <li class="spec-row"><span class="spec-key">CPU</span><span class="spec-val">Core i5-13400F / Ryzen 5 5600X</span></li>
+                <li class="spec-row"><span class="spec-key">RAM</span><span class="spec-val">16 GB</span></li>
+                <li class="spec-row"><span class="spec-key">GPU</span><span class="spec-val">RTX 2060 / RTX 3060 / RX 6600</span></li>
+                <li class="spec-row"><span class="spec-key">DirectX</span><span class="spec-val">12</span></li>
+                <li class="spec-row"><span class="spec-key">Storage</span><span class="spec-val">25 GB SSD</span></li>
+            </ul>
+        </div>
+    </div>
+</section>
+
+<!-- گالری رسانه‌ای -->
+<section id="media" class="section">
+    <div class="section-head reveal">
+        <span class="section-eyebrow" data-en="SURVEILLANCE LOG" data-fa="گزارش دوربین‌ها">SURVEILLANCE LOG</span>
+        <h2 class="section-title" data-en="Media & Gameplay" data-fa="پیش‌نمایش و تصاویر">Media & Gameplay</h2>
+    </div>
+    <div class="feed-grid">
+        <div class="feed-card reveal">
+            <span class="feed-rec">REC</span>
+            <div class="feed-placeholder" data-en="▶️ Watch Official Teaser" data-fa="▶️ مشاهده تیزر رسمی">▶️ Watch Official Teaser</div>
+            <span class="feed-tag" data-en="CAM_01 // TEASER" data-fa="دوربین ۰۱ // تیزر">CAM_01 // TEASER</span>
+        </div>
+        <div class="feed-card reveal">
+            <span class="feed-rec">REC</span>
+            <div class="feed-placeholder" data-en="🖼️ Factory Environment" data-fa="🖼️ محیط کارخانه">🖼️ Factory Environment</div>
+            <span class="feed-tag" data-en="CAM_02 // FACTORY FLOOR" data-fa="دوربین ۰۲ // کف کارخانه">CAM_02 // FACTORY FLOOR</span>
+        </div>
+        <div class="feed-card reveal">
+            <span class="feed-rec">REC</span>
+            <div class="feed-placeholder" data-en="🖼️ Facing Magno" data-fa="🖼️ مواجهه با مگنو">🖼️ Facing Magno</div>
+            <span class="feed-tag" data-en="CAM_03 // ENTITY CONTACT" data-fa="دوربین ۰۳ // مواجهه با موجود">CAM_03 // ENTITY CONTACT</span>
+        </div>
+    </div>
+</section>
+
+<div class="hazard-strip"></div>
+
+<!-- فوتر -->
+<footer class="footer">
+    <p data-en="&copy; 2026 Akbar Game Studio. All rights reserved." data-fa="&copy; 2026 Akbar Game Studio. تمامی حقوق محفوظ است.">&copy; 2026 <strong>Akbar Game Studio</strong>. All rights reserved.</p>
+    <p data-en="Developed with passion on Unreal Engine 4 🔥" data-fa="توسعه‌یافته با عشق و آنریل انجین ۴ 🔥">Developed with passion on Unreal Engine 4 🔥</p>
+</footer>
+
+<script>
+(() => {
+    /* ==========================================
+       ترجمه / سوئیچ زبان
+       (localStorage با try/catch محافظت شده چون داخل
+       پیش‌نمایش sandbox شده ممکنه غیرفعال باشه؛ روی
+       هاست واقعی سایت شما کاملاً عادی کار می‌کنه)
+       ========================================== */
+    let memoryLang = null;
+    const getSavedLang = () => { try { return localStorage.getItem('preferred_lang'); } catch (e) { return memoryLang; } };
+    const saveLang = (lang) => { memoryLang = lang; try { localStorage.setItem('preferred_lang', lang); } catch (e) {} };
+
+    const langToggleBtn = document.getElementById('langToggle');
+    const statusPhrases = {
+        locked:   { en: 'SYSTEM STATUS: LOCKED',   fa: 'وضعیت سیستم: قفل شده' },
+        active:   { en: 'SYSTEM STATUS: ACTIVE',   fa: 'وضعیت سیستم: فعال' },
+        released: { en: 'SYSTEM STATUS: OUT NOW',  fa: 'وضعیت سیستم: منتشر شد' }
+    };
+    let currentPhase = 'locked';
+    let currentLang = 'en';
+
+    const setLanguage = (lang) => {
+        currentLang = lang;
+        const isPersian = lang === 'fa';
+        document.documentElement.lang = lang;
+        document.documentElement.dir = isPersian ? 'rtl' : 'ltr';
+
+        document.querySelectorAll('[data-en]').forEach(el => {
+            const text = el.getAttribute(`data-${lang}`);
+            if (text) el.innerHTML = text;
+        });
+
+        const statusEl = document.getElementById('statusText');
+        if (statusEl) statusEl.textContent = statusPhrases[currentPhase][lang];
+
+        langToggleBtn.innerText = isPersian ? 'English' : 'فارسی';
+        saveLang(lang);
+    };
+
+    const savedLang = getSavedLang();
+    const browserLang = navigator.language || navigator.userLanguage || '';
+    setLanguage(savedLang || (browserLang.startsWith('fa') ? 'fa' : 'en'));
+
+    langToggleBtn.addEventListener('click', () => {
+        setLanguage(document.documentElement.lang === 'en' ? 'fa' : 'en');
+    });
+
+    /* ==========================================
+       تایمر شمارش معکوس
+       دو فاز: قفل تا devLockedUntil، بعدش شمارش معکوس
+       تا releaseTarget. تاریخ‌ها رو از همینجا عوض کن.
+       ========================================== */
+    const CONFIG = {
+        devLockedUntil: new Date('2026-06-15T00:00:00'),
+        releaseTarget:  new Date('2026-09-23T00:00:00')
+    };
+
+    const pad = (n) => String(n).padStart(2, '0');
+    const els = {
+        d: document.getElementById('days'),
+        h: document.getElementById('hours'),
+        m: document.getElementById('minutes'),
+        s: document.getElementById('seconds')
+    };
+
+    const updateTimer = () => {
+        const now = new Date();
+        let target;
+
+        if (now < CONFIG.devLockedUntil) {
+            currentPhase = 'locked';
+            target = CONFIG.devLockedUntil;
+        } else if (now < CONFIG.releaseTarget) {
+            currentPhase = 'active';
+            target = CONFIG.releaseTarget;
+        } else {
+            currentPhase = 'released';
+        }
+
+        const statusEl = document.getElementById('statusText');
+        if (statusEl) statusEl.textContent = statusPhrases[currentPhase][currentLang];
+
+        if (currentPhase === 'released') {
+            els.d.textContent = '00'; els.h.textContent = '00';
+            els.m.textContent = '00'; els.s.textContent = '00';
+            return;
+        }
+
+        const distance = target - now;
+        const days = Math.floor(distance / 86400000);
+        const hours = Math.floor((distance % 86400000) / 3600000);
+        const minutes = Math.floor((distance % 3600000) / 60000);
+        const seconds = Math.floor((distance % 60000) / 1000);
+
+        els.d.textContent = pad(days);
+        els.h.textContent = pad(hours);
+        els.m.textContent = pad(minutes);
+        els.s.textContent = pad(seconds);
+    };
+
+    updateTimer();
+    setInterval(updateTimer, 1000);
+
+    /* ==========================================
+       اسپات‌لایت دنبال‌کننده موس (throttle با rAF)
+       ========================================== */
+    const spotlight = document.querySelector('.spotlight-layer');
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (spotlight && !reduceMotion) {
+        let pending = false, mx = 50, my = 30;
+        window.addEventListener('mousemove', (e) => {
+            mx = (e.clientX / window.innerWidth) * 100;
+            my = (e.clientY / window.innerHeight) * 100;
+            if (!pending) {
+                pending = true;
+                requestAnimationFrame(() => {
+                    spotlight.style.setProperty('--mx', mx + '%');
+                    spotlight.style.setProperty('--my', my + '%');
+                    pending = false;
+                });
+            }
+        }, { passive: true });
+    }
+
+    /* ==========================================
+       نمایش تدریجی سکشن‌ها هنگام اسکرول
+       ========================================== */
+    const revealEls = document.querySelectorAll('.reveal');
+    if ('IntersectionObserver' in window && revealEls.length) {
+        const io = new IntersectionObserver((entries) => {
+            entries.forEach(entry => {
+                if (entry.isIntersecting) {
+                    entry.target.classList.add('is-visible');
+                    io.unobserve(entry.target);
+                }
+            });
+        }, { threshold: 0.15 });
+        revealEls.forEach(el => io.observe(el));
+    } else {
+        revealEls.forEach(el => el.classList.add('is-visible'));
+    }
+})();
+</script>
+</body>
+</html>
